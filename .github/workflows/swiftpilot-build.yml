@@ -1,18 +1,40 @@
 name: Build SwiftPilot
 on:
   workflow_dispatch:
+
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: unzip -q app.zip
+
+      - name: Extract app.zip and locate Gradle project
+        id: locate
+        run: |
+          unzip -q app.zip -d src
+          project=$(dirname "$(find src -name settings.gradle.kts -print -quit)")
+          echo "Gradle project: $project"
+          test -n "$project"
+          echo "project_dir=$project" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: "17" }
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.7" }
-      - run: gradle assembleDebug --no-daemon
+        with:
+          gradle-version: "8.9"
+
+      - name: Unit tests
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Assemble debug APK
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
           name: SwiftPilot-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.locate.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
